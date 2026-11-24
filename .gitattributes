@@ -1,0 +1,11 @@
+# Normalize line endings so Windows/macOS/Linux group members don't fight over diffs.
+* text=auto eol=lf
+
+# Keep binary assets byte-for-byte.
+*.png binary
+*.wav binary
+*.ttf binary
+*.pdf binary
+
+# Notebooks are JSON; treat as text but don't try to merge them line-by-line.
+*.ipynb text merge=binary
