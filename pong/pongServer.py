@@ -31,13 +31,50 @@ PORT = 5555
 PADDLE_SIDES = ("left", "right")
 
 
+# Purpose:  What the server knows about the match.  Both client threads touch it, so every access
+#           goes through the lock.  The server stores this state but never computes it - the left
+#           player owns the ball and the score, and the server only passes their word along.
+class GameState:
+
+    # Author:   Brycen Daniels
+    # Purpose:  Start with an empty record for each side.
+    # Pre:      None.
+    # Post:     The object is safe to share between the client threads.
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._bySide = {side: {} for side in PADDLE_SIDES}
+
+    # Author:   Brycen Daniels
+    # Purpose:  Record the latest state one player reported.
+    # Pre:      paddle is "left" or "right"; message is a decoded state dictionary.
+    # Post:     That side's record is replaced.  Only the newest report is kept - an older paddle
+    #           position has no value once a newer one exists.
+    def update(self, paddle: str, message: dict) -> None:
+        with self._lock:
+            self._bySide[paddle] = dict(message)
+
+    # Author:   Brycen Daniels
+    # Purpose:  Take a consistent copy of everything the server currently knows.
+    # Pre:      None.
+    # Post:     Returns a copy, so the caller can read it without holding the lock and without
+    #           seeing it change underneath them.
+    def snapshot(self) -> dict:
+        with self._lock:
+            return {side: dict(fields) for side, fields in self._bySide.items()}
+
+
 # Author:   Brycen Daniels
-# Purpose:  Own one client's connection for the lifetime of the game.
+# Purpose:  Own one client's connection for the lifetime of the game: read what that player
+#           reports, record it, and pass it to the other player.
 # Pre:      connection is a connected TCP socket that has already been sent its config message;
-#           paddle is "left" or "right".
-# Post:     The connection has been closed and the thread has ended.  Phase 1 only drains
-#           incoming messages; nothing is relayed back to the other client yet.
-def handleClient(connection: socket.socket, address: tuple, paddle: str) -> None:
+#           paddle is "left" or "right"; peer is the other player's socket.
+# Post:     The connection has been closed and the thread has ended.
+#
+#           Note that this thread reads its own client's socket and writes the other client's.
+#           Every socket therefore has exactly one reader and one writer, working in opposite
+#           directions, so no per-socket send lock is needed.
+def handleClient(connection: socket.socket, address: tuple, paddle: str,
+                 peer: socket.socket, state: GameState) -> None:
     try:
         while True:
             message = recvMessage(connection)
@@ -45,10 +82,15 @@ def handleClient(connection: socket.socket, address: tuple, paddle: str) -> None
                 print(f"{paddle} player ({address[0]}:{address[1]}) disconnected")
                 break
 
-            # ======================================================================================
-            # Phase 2 goes here: store this client's paddle position (and, from the left client,
-            # the ball and the score) and relay the latest state to the other client.
-            # ======================================================================================
+            state.update(paddle, message)
+
+            try:
+                sendMessage(peer, message)
+            except OSError:
+                # The other player has already gone.  Stop here; closing this socket on the way
+                # out is what tells our own client the game is over.
+                print(f"{paddle} player's opponent is gone; ending their game too")
+                break
 
     except OSError as problem:
         print(f"{paddle} player ({address[0]}:{address[1]}) dropped: {problem}")
@@ -135,9 +177,17 @@ def main() -> None:
 
     print("Both players connected.  Game starting.")
 
+    # Each thread relays to the other player, so pair up the sockets before starting them.  This
+    # is the one place that genuinely assumes exactly two players - supporting more would mean
+    # broadcasting to a list rather than handing each thread a single peer.
+    (leftConnection, _, _), (rightConnection, _, _) = clients
+    peerFor = {"left": rightConnection, "right": leftConnection}
+
+    state = GameState()
     threads = []
     for connection, address, paddle in clients:
-        thread = threading.Thread(target=handleClient, args=(connection, address, paddle))
+        thread = threading.Thread(target=handleClient,
+                                  args=(connection, address, paddle, peerFor[paddle], state))
         thread.start()
         threads.append(thread)
 

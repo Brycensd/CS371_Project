@@ -13,9 +13,82 @@ import pygame
 import tkinter as tk
 import sys
 import socket
+import threading
 
 from assets.code.helperCode import *
-from netCode import recvMessage
+from netCode import sendMessage, recvMessage
+
+
+# Purpose:  Holds the most recent state received from the other player.  The receive thread writes
+#           it and the game loop reads it, so every access goes through the lock.
+#
+#           Only the latest message is kept - older paddle positions are worthless, and queueing
+#           them would make the opponent's paddle fall further behind the longer the game ran.
+class OpponentState:
+
+    # Author:   Brycen Daniels
+    # Purpose:  Start out with nothing received and the opponent assumed present.
+    # Pre:      None.
+    # Post:     The object is safe to share between threads.
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._latest = None
+        self._connected = True
+
+    # Author:   Brycen Daniels
+    # Purpose:  Replace the stored state with a newly arrived message.
+    # Pre:      Called from the receive thread; message is a decoded state dictionary.
+    # Post:     read() will return this message until a newer one arrives.
+    def update(self, message: dict) -> None:
+        with self._lock:
+            self._latest = message
+
+    # Author:   Brycen Daniels
+    # Purpose:  Hand the game loop the latest state the opponent sent.
+    # Pre:      Called from the game loop.
+    # Post:     Returns the most recent message, or None if nothing has arrived yet.  The whole
+    #           dictionary is returned under one lock so its fields always belong to the same
+    #           frame - reading them one at a time could mix two different frames together.
+    def read(self) -> dict:
+        with self._lock:
+            return self._latest
+
+    # Author:   Brycen Daniels
+    # Purpose:  Record that the other player is gone.
+    # Pre:      The connection has returned None or raised.
+    # Post:     isConnected() returns False from now on.
+    def markDisconnected(self) -> None:
+        with self._lock:
+            self._connected = False
+
+    # Author:   Brycen Daniels
+    # Purpose:  Report whether the other player is still in the game.
+    # Pre:      None.
+    # Post:     Returns False once the connection has ended.
+    def isConnected(self) -> bool:
+        with self._lock:
+            return self._connected
+
+
+# Author:   Brycen Daniels
+# Purpose:  Body of the background thread that reads state from the server.
+# Pre:      client is a connected socket; state is the OpponentState the game loop reads.
+# Post:     Runs until the connection ends, then marks the opponent as disconnected.  Keeping the
+#           blocking recv off the game loop is the whole point - at 60fps the loop has under 17ms
+#           per frame and cannot afford to wait on the network.
+def receiveFromServer(client: socket.socket, state: OpponentState) -> None:
+    try:
+        while True:
+            message = recvMessage(client)
+            if message is None:
+                break
+            state.update(message)
+    except OSError:
+        # A dropped connection is reported the same way as a clean one - the game loop only needs
+        # to know the opponent is gone, not how.
+        pass
+    finally:
+        state.markDisconnected()
 
 # This is the main game loop.  For the most part, you will not need to modify this.  The sections
 # where you should add to the code are marked.  Feel free to change any part of this project
@@ -64,6 +137,12 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
 
     sync = 0
 
+    # The network runs on its own thread so the blocking recv never stalls a frame.  daemon=True
+    # means it dies with the process instead of keeping Python alive after the window closes.
+    opponent = OpponentState()
+    listener = threading.Thread(target=receiveFromServer, args=(client, opponent), daemon=True)
+    listener.start()
+
     while True:
         # Wiping the screen
         screen.fill((0,0,0))
@@ -84,11 +163,16 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
                 playerPaddleObj.moving = ""
 
         # =========================================================================================
-        # Your code here to send an update to the server on your paddle's information,
-        # where the ball is and the current score.
-        # Feel free to change when the score is updated to suit your needs/requirements
-        
-        
+        # Take the opponent's latest paddle position from the receive thread.  The position is
+        # assigned directly and opponentPaddleObj.moving is deliberately left empty, so the
+        # movement loop below does not push this paddle a second time.
+        #
+        # Sending position rather than the "moving" string also makes this self-correcting: a late
+        # or missed update is fixed by the next one, where relayed keypresses would drift apart
+        # and never recover.
+        theirState = opponent.read()
+        if theirState is not None:
+            opponentPaddleObj.rect.y = theirState["paddleY"]
         # =========================================================================================
 
         # Update the player paddle and opponent paddle's location on the screen
@@ -100,8 +184,16 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
                 if paddle.rect.topleft[1] > 10:
                     paddle.rect.y -= paddle.speed
 
+        # If the other player has gone, say so rather than playing on against a paddle that will
+        # never move again.
+        if not opponent.isConnected():
+            textSurface = winFont.render("Opponent Left ", False, WHITE, (0,0,0))
+            textRect = textSurface.get_rect()
+            textRect.center = ((screenWidth/2), screenHeight/2)
+            screen.blit(textSurface, textRect)
+
         # If the game is over, display the win message
-        if lScore > 4 or rScore > 4:
+        elif lScore > 4 or rScore > 4:
             winText = "Player 1 Wins! " if lScore > 4 else "Player 2 Wins! "
             textSurface = winFont.render(winText, False, WHITE, (0,0,0))
             textRect = textSurface.get_rect()
@@ -159,9 +251,21 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
         # catch up (use their info)
         sync += 1
         # =========================================================================================
-        # Send your server update here at the end of the game loop to sync your game with your
-        # opponent's game
-
+        # Send this frame's state to the server.  Sending here, at the end of the loop, reports the
+        # paddle position that was actually drawn this frame - sending from the block earlier in
+        # the loop would report the position from before the paddle moved.
+        #
+        # Phase 3 adds the ball and the score to this message.  Both clients will fill those
+        # fields and only the left player's copy will be believed, which keeps one schema and one
+        # parser on the wire.
+        if opponent.isConnected():
+            try:
+                sendMessage(client, {
+                    "paddleY": playerPaddleObj.rect.y,
+                    "sync": sync,
+                })
+            except OSError:
+                opponent.markDisconnected()
         # =========================================================================================
 
 
