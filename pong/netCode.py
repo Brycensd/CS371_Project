@@ -1,5 +1,5 @@
 # =================================================================================================
-# Contributing Authors:	    <Anyone who touched the code>
+# Contributing Authors:	    Brycen Daniels
 # Email Addresses:          <Your uky.edu email addresses>
 # Date:                     2026-11-24
 # Purpose:                  Message framing shared by pongClient.py and pongServer.py.  TCP is a
@@ -20,22 +20,22 @@ from typing import Optional
 _HEADER = struct.Struct(">I")
 
 
+# Author:   Brycen Daniels
+# Purpose:  Send one dictionary to the peer as a single length-prefixed JSON message.
+# Pre:      sock is a connected TCP socket; message contains only JSON-serializable values.
+# Post:     The whole message has been handed to the OS send buffer, or OSError was raised.
+#           Nothing partial is ever left on the wire - sendall() loops until it is all gone.
 def sendMessage(sock: socket.socket, message: dict) -> None:
-    # Author:   <Who wrote this method>
-    # Purpose:  Send one dictionary to the peer as a single length-prefixed JSON message.
-    # Pre:      sock is a connected TCP socket; message contains only JSON-serializable values.
-    # Post:     The whole message has been handed to the OS send buffer, or OSError was raised.
-    #           Nothing partial is ever left on the wire - sendall() loops until it is all gone.
     payload = json.dumps(message).encode("utf-8")
     sock.sendall(_HEADER.pack(len(payload)) + payload)
 
 
+# Author:   Brycen Daniels
+# Purpose:  Read exactly one length-prefixed JSON message from the peer.
+# Pre:      sock is a connected TCP socket.
+# Post:     Returns the decoded dictionary, or None if the peer closed the connection.
+#           Blocks until a whole message has arrived.
 def recvMessage(sock: socket.socket) -> Optional[dict]:
-    # Author:   <Who wrote this method>
-    # Purpose:  Read exactly one length-prefixed JSON message from the peer.
-    # Pre:      sock is a connected TCP socket.
-    # Post:     Returns the decoded dictionary, or None if the peer closed the connection.
-    #           Blocks until a whole message has arrived.
     header = _recvExactly(sock, _HEADER.size)
     if header is None:
         return None
@@ -48,11 +48,11 @@ def recvMessage(sock: socket.socket) -> Optional[dict]:
     return json.loads(payload.decode("utf-8"))
 
 
+# Author:   Brycen Daniels
+# Purpose:  Read exactly count bytes from the socket, looping until they have all arrived.
+# Pre:      sock is a connected TCP socket; count >= 0.
+# Post:     Returns exactly count bytes, or None if the peer closed before sending them all.
 def _recvExactly(sock: socket.socket, count: int) -> Optional[bytes]:
-    # Author:   <Who wrote this method>
-    # Purpose:  Read exactly count bytes from the socket, looping until they have all arrived.
-    # Pre:      sock is a connected TCP socket; count >= 0.
-    # Post:     Returns exactly count bytes, or None if the peer closed before sending them all.
     chunks = []
     remaining = count
 

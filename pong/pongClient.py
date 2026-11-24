@@ -1,5 +1,5 @@
 # =================================================================================================
-# Contributing Authors:	    <Anyone who touched the code>
+# Contributing Authors:	    Brycen Daniels
 # Email Addresses:          <Your uky.edu email addresses>
 # Date:                     2026-11-24
 # Purpose:                  The player's side of the game.  Collects the server's address from the
@@ -171,20 +171,19 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
 # the screen width, height and player paddle (either "left" or "right")
 # If you want to hard code the screen's dimensions into the code, that's fine, but you will need to know
 # which client is which
+# Author:   Brycen Daniels
+# Purpose:  Fired when the Join button is clicked.  Connects to the server, waits for it to say
+#           the game is starting, and then hands off to playGame().
+# Arguments:
+# ip            A string holding the IP address of the server
+# port          A string holding the port the server is using
+# errorLabel    A tk label widget, modify it's text to display messages to the user
+# app           The tk window object, needed to kill the window
+# Pre:      The tk window is open and the user has typed an address and a port.
+# Post:     On success the window is hidden, the game has been played, and the window is killed.
+#           On any failure the socket is closed, a reason is shown in errorLabel and the window
+#           stays open so the user can correct the address and try again.
 def joinServer(ip:str, port:str, errorLabel:tk.Label, app:tk.Tk) -> None:
-    # Author:   <Who wrote this method>
-    # Purpose:  Fired when the Join button is clicked.  Connects to the server, waits for it to
-    #           say the game is starting, and then hands off to playGame().
-    # Arguments:
-    # ip            A string holding the IP address of the server
-    # port          A string holding the port the server is using
-    # errorLabel    A tk label widget, modify it's text to display messages to the user
-    # app           The tk window object, needed to kill the window
-    # Pre:      The tk window is open and the user has typed an address and a port.
-    # Post:     On success the window is hidden, the game has been played, and the window is
-    #           killed.  On any failure the socket is closed, a reason is shown in errorLabel and
-    #           the window stays open so the user can correct the address and try again.
-
     # The port arrives from a tk Entry widget as text, but connect() needs an integer.
     try:
         portNumber = int(port)
@@ -238,13 +237,13 @@ def joinServer(ip:str, port:str, errorLabel:tk.Label, app:tk.Tk) -> None:
 
 
 # This displays the opening screen, you don't need to edit this (but may if you like)
+# Author:   Brycen Daniels
+# Purpose:  Show the window that collects the server's address and port, and keep it open until
+#           the user joins a game or closes it.
+# Pre:      Run from inside the pong/ folder - the logo is loaded with a relative path.
+# Post:     Returns once the tk event loop has ended, which happens after the game finishes or
+#           the user closes the window.
 def startScreen() -> None:
-    # Author:   <Who wrote this method>
-    # Purpose:  Show the window that collects the server's address and port, and keep it open
-    #           until the user joins a game or closes it.
-    # Pre:      Run from inside the pong/ folder - the logo is loaded with a relative path.
-    # Post:     Returns once the tk event loop has ended, which happens after the game finishes
-    #           or the user closes the window.
     app = tk.Tk()
     app.title("Server Info")
 

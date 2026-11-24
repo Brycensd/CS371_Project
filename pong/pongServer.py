@@ -1,5 +1,5 @@
 # =================================================================================================
-# Contributing Authors:	    <Anyone who touched the code>
+# Contributing Authors:	    Brycen Daniels
 # Email Addresses:          <Your uky.edu email addresses>
 # Date:                     2026-11-24
 # Purpose:                  Hosts the game.  Accepts two clients, decides which one plays the left
@@ -31,13 +31,13 @@ PORT = 5555
 PADDLE_SIDES = ("left", "right")
 
 
+# Author:   Brycen Daniels
+# Purpose:  Own one client's connection for the lifetime of the game.
+# Pre:      connection is a connected TCP socket that has already been sent its config message;
+#           paddle is "left" or "right".
+# Post:     The connection has been closed and the thread has ended.  Phase 1 only drains
+#           incoming messages; nothing is relayed back to the other client yet.
 def handleClient(connection: socket.socket, address: tuple, paddle: str) -> None:
-    # Author:   <Who wrote this method>
-    # Purpose:  Own one client's connection for the lifetime of the game.
-    # Pre:      connection is a connected TCP socket that has already been sent its config
-    #           message; paddle is "left" or "right".
-    # Post:     The connection has been closed and the thread has ended.  Phase 1 only drains
-    #           incoming messages; nothing is relayed back to the other client yet.
     try:
         while True:
             message = recvMessage(connection)
@@ -56,13 +56,13 @@ def handleClient(connection: socket.socket, address: tuple, paddle: str) -> None
         connection.close()
 
 
+# Author:   Brycen Daniels
+# Purpose:  Run the handshake: listen, accept exactly two clients, tell each one who it is, then
+#           hand both off to their own threads.
+# Pre:      PORT is not already in use by another process.
+# Post:     Both clients have been sent their config message and a thread is running for each.
+#           Returns once both threads have finished.
 def main() -> None:
-    # Author:   <Who wrote this method>
-    # Purpose:  Run the handshake: listen, accept exactly two clients, tell each one who it is,
-    #           then hand both off to their own threads.
-    # Pre:      PORT is not already in use by another process.
-    # Post:     Both clients have been sent their config message and a thread is running for each.
-    #           Returns once both threads have finished.
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
     # Without SO_REUSEADDR the OS holds the port in TIME_WAIT for roughly a minute after the
@@ -147,13 +147,12 @@ def main() -> None:
     print("Both players have left.  Shutting down.")
 
 
+# Author:   Brycen Daniels
+# Purpose:  Report whether the peer is still on the other end of this socket.
+# Pre:      connection is an accepted TCP socket in blocking mode.
+# Post:     Returns False only if the peer has closed the connection.  The socket is left in
+#           blocking mode and any unread data is left in the buffer - MSG_PEEK does not consume it.
 def _isStillConnected(connection: socket.socket) -> bool:
-    # Author:   <Who wrote this method>
-    # Purpose:  Report whether the peer is still on the other end of this socket.
-    # Pre:      connection is an accepted TCP socket in blocking mode.
-    # Post:     Returns False only if the peer has closed the connection.  The socket is left in
-    #           blocking mode and any unread data is left in the buffer - MSG_PEEK does not
-    #           consume it.
     try:
         connection.setblocking(False)
         # An orderly shutdown by the peer makes recv() return b"" even with MSG_PEEK.  If nothing
@@ -167,13 +166,13 @@ def _isStillConnected(connection: socket.socket) -> bool:
         connection.setblocking(True)
 
 
+# Author:   Brycen Daniels
+# Purpose:  Guess the LAN address to hand to the other player, as a convenience when starting a
+#           game.
+# Pre:      None.
+# Post:     Returns an address string.  This is only a hint - a machine with several adapters
+#           (VPN, WSL, virtual switches) may well report the wrong one.
 def _bestGuessAddress() -> str:
-    # Author:   <Who wrote this method>
-    # Purpose:  Guess the LAN address to hand to the other player, as a convenience when starting
-    #           a game.
-    # Pre:      None.
-    # Post:     Returns an address string.  This is only a hint - a machine with several adapters
-    #           (VPN, WSL, virtual switches) may well report the wrong one.
     try:
         return socket.gethostbyname(socket.gethostname())
     except OSError:
