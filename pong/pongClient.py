@@ -1,9 +1,12 @@
 # =================================================================================================
 # Contributing Authors:	    <Anyone who touched the code>
 # Email Addresses:          <Your uky.edu email addresses>
-# Date:                     <The date the file was last edited>
-# Purpose:                  <How this file contributes to the project>
-# Misc:                     <Not Required.  Anything else you might want to include>
+# Date:                     2026-11-24
+# Purpose:                  The player's side of the game.  Collects the server's address from the
+#                           user, joins the game, learns which paddle it controls, and then runs
+#                           the pygame loop that draws the match.
+# Misc:                     Phase 1 of the build: the handshake works, but no game state is
+#                           exchanged during play yet - that is Phase 2.
 # =================================================================================================
 
 import pygame
@@ -12,6 +15,7 @@ import sys
 import socket
 
 from assets.code.helperCode import *
+from netCode import recvMessage
 
 # This is the main game loop.  For the most part, you will not need to modify this.  The sections
 # where you should add to the code are marked.  Feel free to change any part of this project
@@ -168,33 +172,79 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
 # If you want to hard code the screen's dimensions into the code, that's fine, but you will need to know
 # which client is which
 def joinServer(ip:str, port:str, errorLabel:tk.Label, app:tk.Tk) -> None:
-    # Purpose:      This method is fired when the join button is clicked
+    # Author:   <Who wrote this method>
+    # Purpose:  Fired when the Join button is clicked.  Connects to the server, waits for it to
+    #           say the game is starting, and then hands off to playGame().
     # Arguments:
     # ip            A string holding the IP address of the server
     # port          A string holding the port the server is using
-    # errorLabel    A tk label widget, modify it's text to display messages to the user (example below)
+    # errorLabel    A tk label widget, modify it's text to display messages to the user
     # app           The tk window object, needed to kill the window
-    
-    # Create a socket and connect to the server
+    # Pre:      The tk window is open and the user has typed an address and a port.
+    # Post:     On success the window is hidden, the game has been played, and the window is
+    #           killed.  On any failure the socket is closed, a reason is shown in errorLabel and
+    #           the window stays open so the user can correct the address and try again.
+
+    # The port arrives from a tk Entry widget as text, but connect() needs an integer.
+    try:
+        portNumber = int(port)
+    except ValueError:
+        errorLabel.config(text=f"'{port}' is not a valid port number.")
+        errorLabel.update()
+        return
+
     # You don't have to use SOCK_STREAM, use what you think is best
     client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-    # Get the required information from your server (screen width, height & player paddle, "left or "right)
+    try:
+        client.connect((ip, portNumber))
+    except OSError as problem:
+        errorLabel.config(text=f"Could not reach {ip}:{portNumber} - {problem}")
+        errorLabel.update()
+        client.close()
+        return
 
+    # The server stays silent until BOTH players have connected, so the message below doubles as
+    # the "start" signal and no separate handshake step is needed.
+    #
+    # joinServer runs on tkinter's main thread, so recvMessage() blocks the whole window.  The
+    # update() call forces this text onto the screen first, otherwise the user sits in front of a
+    # frozen window with no idea what it is waiting for.
+    errorLabel.config(text="Connected.  Waiting for another player...")
+    errorLabel.update()
 
-    # If you have messages you'd like to show the user use the errorLabel widget like so
-    errorLabel.config(text=f"Some update text. You input: IP: {ip}, Port: {port}")
-    # You may or may not need to call this, depending on how many times you update the label
-    errorLabel.update()     
+    try:
+        welcome = recvMessage(client)
+    except OSError as problem:
+        errorLabel.config(text=f"Lost the server while waiting: {problem}")
+        errorLabel.update()
+        client.close()
+        return
+
+    if welcome is None:
+        errorLabel.config(text="The server hung up before the game started.")
+        errorLabel.update()
+        client.close()
+        return
+
+    screenWidth = welcome["screenWidth"]
+    screenHeight = welcome["screenHeight"]
+    playerPaddle = welcome["paddle"]
 
     # Close this window and start the game with the info passed to you from the server
-    #app.withdraw()     # Hides the window (we'll kill it later)
-    #playGame(screenWidth, screenHeight, ("left"|"right"), client)  # User will be either left or right paddle
-    #app.quit()         # Kills the window
+    app.withdraw()      # Hides the window (we'll kill it later)
+    playGame(screenWidth, screenHeight, playerPaddle, client)
+    app.quit()          # Kills the window
 
 
 # This displays the opening screen, you don't need to edit this (but may if you like)
-def startScreen():
+def startScreen() -> None:
+    # Author:   <Who wrote this method>
+    # Purpose:  Show the window that collects the server's address and port, and keep it open
+    #           until the user joins a game or closes it.
+    # Pre:      Run from inside the pong/ folder - the logo is loaded with a relative path.
+    # Post:     Returns once the tk event loop has ended, which happens after the game finishes
+    #           or the user closes the window.
     app = tk.Tk()
     app.title("Server Info")
 
@@ -224,9 +274,9 @@ def startScreen():
     app.mainloop()
 
 if __name__ == "__main__":
-    #startScreen()
-    
+    startScreen()
+
     # Uncomment the line below if you want to play the game without a server to see how it should work
     # the startScreen() function should call playGame with the arguments given to it by the server this is
     # here for demo purposes only
-    playGame(640, 480,"left",socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+    #playGame(640, 480,"left",socket.socket(socket.AF_INET, socket.SOCK_STREAM))
