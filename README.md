@@ -75,9 +75,15 @@ Working in Google Colab
 =======================
 
 `CS371_Colab.ipynb` is a workbench for editing this repo from Colab and pushing back to
-GitHub. Open it straight from the repo:
+GitHub. This repo is private, so open it with **File → Open notebook → GitHub**, tick
+**Include private repos**, authorize Colab, then pick `Brycensd/CS371_Project`.
 
-https://colab.research.google.com/github/Brycensd/CS371_Project/blob/main/CS371_Colab.ipynb
+Git also needs a personal access token (`repo` scope, from
+https://github.com/settings/tokens) to clone or push a private repo — the notebook's first
+cell prompts for it and keeps it out of `.git/config`.
+
+If the repo is ever made public, this direct link works instead and no token is needed to
+clone: https://colab.research.google.com/github/Brycensd/CS371_Project/blob/main/CS371_Colab.ipynb
 
 What Colab can and can't do for this project:
 
