@@ -25,7 +25,6 @@ networking is what this project implements.
 Repository Layout
 =================
 
-    CS371_Colab.ipynb            Colab workbench (clone / install / run server / push)
     CS371_Fall26_Project.pdf     The assignment handout
     README.md                    This file
     requirements.txt             pip dependencies
@@ -70,30 +69,6 @@ that means connecting through the VPN: https://www.cs.uky.edu/docs/users/vpn.htm
 
 To see the game loop on its own without a server, run `pongClient.py` as-is; `__main__`
 currently calls `playGame()` directly for that purpose.
-
-Working in Google Colab
-=======================
-
-`CS371_Colab.ipynb` is a workbench for editing this repo from Colab and pushing back to
-GitHub. This repo is private, so open it with **File → Open notebook → GitHub**, tick
-**Include private repos**, authorize Colab, then pick `Brycensd/CS371_Project`.
-
-Git also needs a personal access token (`repo` scope, from
-https://github.com/settings/tokens) to clone or push a private repo — the notebook's first
-cell prompts for it and keeps it out of `.git/config`.
-
-If the repo is ever made public, this direct link works instead and no token is needed to
-clone: https://colab.research.google.com/github/Brycensd/CS371_Project/blob/main/CS371_Colab.ipynb
-
-What Colab can and can't do for this project:
-
-- **Can**: clone the repo, install `requirements.txt`, edit files, run `pongServer.py`
-  headless, run python checks, and commit and push back to GitHub.
-- **Can't**: show the game. `pongClient.py` needs a real display for pygame and tkinter,
-  and Colab has neither. Play and demo the game on actual machines.
-- A Colab VM is also not reachable from the outside on a raw TCP port by default, so a
-  client on your laptop cannot dial a Colab-hosted server without a TCP tunnel. The
-  notebook has an optional cell for that; for the TA demo, host on a real machine instead.
 
 Known Bugs
 ==========

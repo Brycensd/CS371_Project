@@ -8,10 +8,6 @@ env/
 
 # Local run output
 *.log
-server.log
-
-# Jupyter / Colab
-.ipynb_checkpoints/
 
 # OS junk
 .DS_Store

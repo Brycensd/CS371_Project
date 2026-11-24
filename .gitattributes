@@ -6,6 +6,3 @@
 *.wav binary
 *.ttf binary
 *.pdf binary
-
-# Notebooks are JSON; treat as text but don't try to merge them line-by-line.
-*.ipynb text merge=binary
