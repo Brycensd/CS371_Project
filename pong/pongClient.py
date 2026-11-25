@@ -1,12 +1,12 @@
 # =================================================================================================
-# Contributing Authors:	    Brycen Daniels
+# Contributing Authors:	    Brycen Daniels, Jacob Dayley
 # Email Addresses:          <Your uky.edu email addresses>
 # Date:                     2026-11-24
 # Purpose:                  The player's side of the game.  Collects the server's address from the
 #                           user, joins the game, learns which paddle it controls, and then runs
 #                           the pygame loop that draws the match.
-# Misc:                     Phase 1 of the build: the handshake works, but no game state is
-#                           exchanged during play yet - that is Phase 2.
+# Misc:                     Paddles, ball and score are synced.  The left player decides where the
+#                           ball is and what the score is; the right player shows what it is told.
 # =================================================================================================
 
 import pygame
@@ -49,7 +49,7 @@ class OpponentState:
     # Post:     Returns the most recent message, or None if nothing has arrived yet.  The whole
     #           dictionary is returned under one lock so its fields always belong to the same
     #           frame - reading them one at a time could mix two different frames together.
-    def read(self) -> dict:
+    def read(self) -> dict | None:
         with self._lock:
             return self._latest
 
@@ -93,6 +93,14 @@ def receiveFromServer(client: socket.socket, state: OpponentState) -> None:
 # This is the main game loop.  For the most part, you will not need to modify this.  The sections
 # where you should add to the code are marked.  Feel free to change any part of this project
 # to suit your needs.
+# Author:   Provided with the assignment; paddle relay by Brycen Daniels; ball/score sync by
+#           Jacob Dayley
+# Purpose:  Run the match: read the keyboard, move the paddles and ball, draw each frame, and
+#           exchange state with the other player through the server every frame.
+# Pre:      client is connected and has already received its welcome message from the server;
+#           playerPaddle is "left" or "right"; run from inside the pong/ folder so the fonts and
+#           sounds load.
+# Post:     Never returns normally - closing the window calls pygame.quit() and sys.exit().
 def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.socket) -> None:
     
     # Pygame inits
@@ -137,6 +145,9 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
 
     sync = 0
 
+    # The sync value of the last message from the left player that the right player applied.
+    lastAppliedSync = -1
+
     # The network runs on its own thread so the blocking recv never stalls a frame.  daemon=True
     # means it dies with the process instead of keeping Python alive after the window closes.
     opponent = OpponentState()
@@ -173,6 +184,31 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
         theirState = opponent.read()
         if theirState is not None:
             opponentPaddleObj.rect.y = theirState["paddleY"]
+
+            # The left player decides where the ball is and what the score is, so the right
+            # player takes both from their latest message.  lastAppliedSync stops the same message
+            # being applied again on frames where nothing new has arrived, which would drag the
+            # ball back to an old position.
+            if playerPaddle == "right" and theirState["sync"] > lastAppliedSync:
+                lastAppliedSync = theirState["sync"]
+
+                # Play the sounds the left player's game would have played, so this side still
+                # hears the bounces and points it is no longer computing itself.
+                if theirState["lScore"] > lScore or theirState["rScore"] > rScore:
+                    pointSound.play()
+                elif (theirState["ballXVel"] * ball.xVel < 0
+                      or theirState["ballYVel"] * ball.yVel < 0):
+                    bounceSound.play()
+
+                ball.rect.x = theirState["ballX"]
+                ball.rect.y = theirState["ballY"]
+                ball.xVel = theirState["ballXVel"]
+                ball.yVel = theirState["ballYVel"]
+                lScore = theirState["lScore"]
+                rScore = theirState["rScore"]
+
+                # If the left player is further along, catch up to their frame count.
+                sync = max(sync, theirState["sync"])
         # =========================================================================================
 
         # Update the player paddle and opponent paddle's location on the screen
@@ -202,31 +238,35 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
         else:
 
             # ==== Ball Logic =====================================================================
+            # Both players move the ball so it travels smoothly between network updates, but only
+            # the left player scores points and bounces the ball.  If both did, a single miss
+            # could be counted twice.
             ball.updatePos()
 
-            # If the ball makes it past the edge of the screen, update score, etc.
-            if ball.rect.x > screenWidth:
-                lScore += 1
-                pointSound.play()
-                ball.reset(nowGoing="left")
-            elif ball.rect.x < 0:
-                rScore += 1
-                pointSound.play()
-                ball.reset(nowGoing="right")
-                
-            # If the ball hits a paddle
-            if ball.rect.colliderect(playerPaddleObj.rect):
-                bounceSound.play()
-                ball.hitPaddle(playerPaddleObj.rect.center[1])
-            elif ball.rect.colliderect(opponentPaddleObj.rect):
-                bounceSound.play()
-                ball.hitPaddle(opponentPaddleObj.rect.center[1])
-                
-            # If the ball hits a wall
-            if ball.rect.colliderect(topWall) or ball.rect.colliderect(bottomWall):
-                bounceSound.play()
-                ball.hitWall()
-            
+            if playerPaddle == "left":
+                # If the ball makes it past the edge of the screen, update score, etc.
+                if ball.rect.x > screenWidth:
+                    lScore += 1
+                    pointSound.play()
+                    ball.reset(nowGoing="left")
+                elif ball.rect.x < 0:
+                    rScore += 1
+                    pointSound.play()
+                    ball.reset(nowGoing="right")
+
+                # If the ball hits a paddle
+                if ball.rect.colliderect(playerPaddleObj.rect):
+                    bounceSound.play()
+                    ball.hitPaddle(playerPaddleObj.rect.center[1])
+                elif ball.rect.colliderect(opponentPaddleObj.rect):
+                    bounceSound.play()
+                    ball.hitPaddle(opponentPaddleObj.rect.center[1])
+
+                # If the ball hits a wall
+                if ball.rect.colliderect(topWall) or ball.rect.colliderect(bottomWall):
+                    bounceSound.play()
+                    ball.hitWall()
+
             pygame.draw.rect(screen, WHITE, ball)
             # ==== End Ball Logic =================================================================
 
@@ -255,14 +295,19 @@ def playGame(screenWidth:int, screenHeight:int, playerPaddle:str, client:socket.
         # paddle position that was actually drawn this frame - sending from the block earlier in
         # the loop would report the position from before the paddle moved.
         #
-        # Phase 3 adds the ball and the score to this message.  Both clients will fill those
-        # fields and only the left player's copy will be believed, which keeps one schema and one
-        # parser on the wire.
+        # Both players send the ball and score so there is only one message format, but only the
+        # left player's copy is used - the right player's ball and score fields are ignored.
         if opponent.isConnected():
             try:
                 sendMessage(client, {
                     "paddleY": playerPaddleObj.rect.y,
                     "sync": sync,
+                    "ballX": ball.rect.x,
+                    "ballY": ball.rect.y,
+                    "ballXVel": ball.xVel,
+                    "ballYVel": ball.yVel,
+                    "lScore": lScore,
+                    "rScore": rScore,
                 })
             except OSError:
                 opponent.markDisconnected()

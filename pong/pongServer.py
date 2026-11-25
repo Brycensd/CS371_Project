@@ -1,13 +1,14 @@
 # =================================================================================================
-# Contributing Authors:	    Brycen Daniels
+# Contributing Authors:	    Brycen Daniels, Jacob Dayley
 # Email Addresses:          <Your uky.edu email addresses>
 # Date:                     2026-11-24
 # Purpose:                  Hosts the game.  Accepts two clients, decides which one plays the left
 #                           paddle and which plays the right, and holds both at the start line
 #                           until they have each arrived.  One thread per client keeps the two
 #                           conversations independent.
-# Misc:                     Phase 1 of the build: handshake only.  The per-client threads do not
-#                           relay game state yet - that is Phase 2.
+# Misc:                     Each client thread forwards everything its player sends to the other
+#                           player.  The left player decides where the ball is and what the score
+#                           is; the server passes that along without computing anything itself.
 # =================================================================================================
 
 import socket
@@ -107,9 +108,17 @@ def handleClient(connection: socket.socket, address: tuple, paddle: str,
 def main() -> None:
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-    # Without SO_REUSEADDR the OS holds the port in TIME_WAIT for roughly a minute after the
-    # server exits, and the next run dies with "Address already in use".
-    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    # Without SO_REUSEADDR, Linux and macOS hold the port in TIME_WAIT for roughly a minute after
+    # the server exits, and the next run dies with "Address already in use".
+    #
+    # Windows is different: there SO_REUSEADDR lets a second server bind the same port while the
+    # first is still running, and the two silently split the incoming players.  Windows has no
+    # TIME_WAIT problem to begin with, so it uses SO_EXCLUSIVEADDRUSE instead, which makes a
+    # second server fail loudly at bind() below.
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
     try:
         listener.bind((HOST, PORT))
@@ -193,6 +202,11 @@ def main() -> None:
 
     for thread in threads:
         thread.join()
+
+    # The left player decides the score, so their last report is the final result.
+    final = state.snapshot()["left"]
+    if "lScore" in final:
+        print(f"Final score: left {final['lScore']} - right {final['rScore']}")
 
     print("Both players have left.  Shutting down.")
 
