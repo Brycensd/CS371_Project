@@ -344,13 +344,28 @@ def joinServer(ip:str, port:str, errorLabel:tk.Label, app:tk.Tk) -> None:
     # You don't have to use SOCK_STREAM, use what you think is best
     client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
+    # connect() runs on tkinter's thread, so the window freezes while it waits.  Left to the OS, a
+    # wrong address takes about 20 seconds to fail; 5 seconds is plenty for a real server to answer.
+    errorLabel.config(text=f"Connecting to {ip}:{portNumber}...")
+    errorLabel.update()
+    client.settimeout(5)
     try:
         client.connect((ip, portNumber))
+    except socket.timeout:
+        errorLabel.config(text=f"No answer from {ip}:{portNumber}.  Check the address, and that "
+                               f"the host's firewall allows port {portNumber}.")
+        errorLabel.update()
+        client.close()
+        return
     except OSError as problem:
         errorLabel.config(text=f"Could not reach {ip}:{portNumber} - {problem}")
         errorLabel.update()
         client.close()
         return
+
+    # The timeout was only for connecting.  Waiting for the second player can take as long as it
+    # takes, and the game loop's receive thread must never time out mid-match.
+    client.settimeout(None)
 
     # The server stays silent until BOTH players have connected, so the message below doubles as
     # the "start" signal and no separate handshake step is needed.

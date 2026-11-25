@@ -129,8 +129,14 @@ def main() -> None:
 
     listener.listen(len(PADDLE_SIDES))
     print(f"Listening on port {PORT}.  Waiting for {len(PADDLE_SIDES)} players...")
-    print(f"Clients on this machine should use 127.0.0.1; other machines probably want "
-          f"{_bestGuessAddress()} (run ipconfig to confirm).")
+    print("Clients on this machine should use 127.0.0.1.")
+    addresses = _candidateAddresses()
+    if addresses:
+        print("Other machines should use whichever of these is on their network:")
+        for address in addresses:
+            print(f"    {address}")
+    else:
+        print("Could not work out this machine's address - run ipconfig to find it.")
 
     # Accepting every client here, before anything is sent, IS the rendezvous.  Nothing below this
     # loop can run until the last player exists, so no client can be told to start early and end
@@ -230,17 +236,41 @@ def _isStillConnected(connection: socket.socket) -> bool:
         connection.setblocking(True)
 
 
-# Author:   Brycen Daniels
-# Purpose:  Guess the LAN address to hand to the other player, as a convenience when starting a
-#           game.
+# Author:   Jacob Dayley
+# Purpose:  List the addresses other machines might use to reach this server, so the host can
+#           read them off the screen instead of hunting through ipconfig.
 # Pre:      None.
-# Post:     Returns an address string.  This is only a hint - a machine with several adapters
-#           (VPN, WSL, virtual switches) may well report the wrong one.
-def _bestGuessAddress() -> str:
+# Post:     Returns a list of IPv4 address strings, most likely first.  It may be empty, and on a
+#           machine with several networks only one of them will suit any given player.
+def _candidateAddresses() -> list[str]:
+    found = []
+
+    # Connecting a UDP socket sends nothing - it only asks the OS which adapter it would route
+    # internet traffic through.  That adapter is usually the one other players share, so it goes
+    # first in the list.
     try:
-        return socket.gethostbyname(socket.gethostname())
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("8.8.8.8", 80))
+            found.append(probe.getsockname()[0])
     except OSError:
-        return "your LAN IP"
+        pass
+
+    # Every other IPv4 address this machine has, which covers a second network such as Wi-Fi
+    # alongside Ethernet.
+    try:
+        for *_, sockaddr in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            found.append(sockaddr[0])
+    except OSError:
+        pass
+
+    # 127.x only works from this machine, and 169.254.x is what Windows assigns an adapter that
+    # never got a real address (Bluetooth, idle VPNs) - nobody can connect through either.
+    usable = []
+    for address in found:
+        if address.startswith(("127.", "169.254.")) or address in usable:
+            continue
+        usable.append(address)
+    return usable
 
 
 if __name__ == "__main__":
