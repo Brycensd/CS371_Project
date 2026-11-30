@@ -1,7 +1,7 @@
 # =================================================================================================
 # Contributing Authors:	    Brycen Daniels, Jacob Dayley
-# Email Addresses:          <Your uky.edu email addresses>
-# Date:                     2026-11-24
+# Email Addresses:          bsda238@uky.edu, <Jacob's uky.edu email>
+# Date:                     2026-11-29
 # Purpose:                  Hosts the game.  Accepts two clients, decides which one plays the left
 #                           paddle and which plays the right, and holds both at the start line
 #                           until they have each arrived.  One thread per client keeps the two

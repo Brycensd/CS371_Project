@@ -1,7 +1,7 @@
 # =================================================================================================
 # Contributing Authors:	    Brycen Daniels
-# Email Addresses:          <Your uky.edu email addresses>
-# Date:                     2026-11-24
+# Email Addresses:          bsda238@uky.edu
+# Date:                     2026-11-29
 # Purpose:                  Message framing shared by pongClient.py and pongServer.py.  TCP is a
 #                           byte stream with no message boundaries, so a single recv() can return
 #                           half a message or two and a half.  Every message here is sent as a
