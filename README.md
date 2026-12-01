@@ -82,7 +82,7 @@ server prints when it starts. The game begins once both players have joined. Mov
 with the up and down arrow keys. The first player to 5 points wins. The server handles one
 game per run, so start it again for another match.
 
-If the two machines are not on the same network, the host needs a reachable address on UK's
+If the two machines are not on the same network, the host needs a reachable address. On UK's
 network that means connecting through the VPN: https://www.cs.uky.edu/docs/users/vpn.html.
 On a Windows host, allow Python through Windows Firewall when it asks the first time the server
 runs (or open TCP port 5555), or other machines will not be able to connect.
