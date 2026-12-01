@@ -1,6 +1,6 @@
 # =================================================================================================
 # Contributing Authors:	    Brycen Daniels, Jacob Dayley
-# Email Addresses:          bsda238@uky.edu, <Jacob's uky.edu email>
+# Email Addresses:          bsda238@uky.edu, joda226@uky.edu
 # Date:                     2026-11-29
 # Purpose:                  The player's side of the game.  Collects the server's address from the
 #                           user, joins the game, learns which paddle it controls, and then runs

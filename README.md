@@ -6,7 +6,7 @@ Contact Info
 Group Members & Email Addresses:
 
     Brycen Daniels, bsda238@uky.edu
-    Jacob Dayley, <uky.edu email>
+    Jacob Dayley, joda226@uky.edu
 
 Versioning
 ==========
