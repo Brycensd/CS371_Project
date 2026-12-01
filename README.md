@@ -79,9 +79,10 @@ Then start a client on each of the two player machines:
 In the window that opens, enter the server's IP address and port **5555**, then click Join. Use
 `127.0.0.1` if the client is on the same machine as the server; otherwise use the address the
 server prints when it starts. The game begins once both players have joined. Move your paddle
-with the up and down arrow keys. The first player to 5 points wins.
+with the up and down arrow keys. The first player to 5 points wins. The server handles one
+game per run, so start it again for another match.
 
-If the two machines are not on the same network, the host needs a reachable address — on UK's
+If the two machines are not on the same network, the host needs a reachable address on UK's
 network that means connecting through the VPN: https://www.cs.uky.edu/docs/users/vpn.html.
 On a Windows host, allow Python through Windows Firewall when it asks the first time the server
 runs (or open TCP port 5555), or other machines will not be able to connect.
@@ -91,4 +92,3 @@ Known Bugs
 
 - The left player checks ball hits against where the right paddle was a frame or two ago,
   because that is the newest position it has received. The difference is only a few pixels.
-- The server hosts one game and then exits; restart it to play again.
